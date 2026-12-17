@@ -1,0 +1,21 @@
+{
+	"folders": [
+		{
+			"name": "esp32-c3-mini",
+			"path": "bsp/esp32-c3-mini"
+		},
+		{
+			"name": "include",
+			"path": "include"
+		},
+		{
+			"name": "src",
+			"path": "src"
+		},
+		{
+			"name": "interfaces",
+			"path": "interfaces"
+		}
+	],
+	"settings": {}
+}

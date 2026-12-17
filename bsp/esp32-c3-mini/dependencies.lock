@@ -1,0 +1,42 @@
+dependencies:
+  espressif/cmake_utilities:
+    component_hash: 351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.1'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 0.5.3
+  espressif/ir_learn:
+    component_hash: 6dcad1d71217fb03b99dfab7e67410b12ef374405674dfa032ecba2b931f8f9e
+    dependencies:
+    - name: espressif/cmake_utilities
+      registry_url: https://components.espressif.com
+      require: private
+      version: 0.*
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32c3
+    - esp32c6
+    - esp32
+    - esp32h2
+    - esp32s2
+    - esp32s3
+    - esp32s31
+    version: 1.0.2
+  idf:
+    source:
+      type: idf
+    version: 6.0.1
+direct_dependencies:
+- espressif/ir_learn
+manifest_hash: b7ca5bdef4da85436158f73f5d203b80d6c5164bbabbc4e24f2d23e50139c17a
+target: esp32c3
+version: 2.0.0
