@@ -2,8 +2,12 @@
 #include "config_tc.h"
 #include "main_timer_tc.h"
 #include "cmd_mngr_tc.h"
+#include "ir_remote_tc.h"
+#include "log_tc.h"
 
 static uint32_t long_press_timer = 0;
+
+static const char* LOG_TAG = "FST_SPD";
 
 static void motor_action(const remote_event_t *rmt_event, command_param_t *out_cmd,
     motor_id_t mtr, uint16_t dir, uint16_t max_speed)
@@ -26,6 +30,9 @@ static void on_long_press(void* arg)
     long_press_timer = 0;
 
     remote_button_t btn = (remote_button_t)arg;
+
+    LOGI(LOG_TAG, "Long press btn: %s", button_to_string(btn));
+
     if (btn == RMT_BTN_STAR)
     {
         command_param_t command = {0};
@@ -66,11 +73,16 @@ void fast_speed_mode(const remote_event_t *rmt_event, command_param_t *out_cmd)
             };
             if (add_timer(&timer_prm, &long_press_timer) == RET_ERR)
             {
-                //
+                LOGW(LOG_TAG, "add_timer error");
+            }
+            else
+            {
+                LOGI(LOG_TAG, "add_timer ok");
             }
         }
         else if (long_press_timer != 0 && remove_timer(long_press_timer) == RET_OK)
         {
+            LOGI(LOG_TAG, "timer removed");
             //
         }
         break;

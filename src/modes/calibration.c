@@ -41,11 +41,11 @@ void calibration_mode(const remote_event_t *rmt_event, command_param_t *out_cmd)
     switch (rmt_event->button)
     {
     case RMT_BTN_LEFT:
-        motor_action(rmt_event, out_cmd, MTR_ID_AZIMUTH, AZM_LEFT_DIRECT, 800);
+        motor_action(rmt_event, out_cmd, MTR_ID_AZIMUTH, AZM_LEFT_DIRECT, 400);
         break;
 
     case RMT_BTN_RIGHT:
-        motor_action(rmt_event, out_cmd, MTR_ID_AZIMUTH, AZM_RIGHT_DIRECT, 800);
+        motor_action(rmt_event, out_cmd, MTR_ID_AZIMUTH, AZM_RIGHT_DIRECT, 400);
         break;
 
     case RMT_BTN_UP:

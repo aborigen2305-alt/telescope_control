@@ -5,9 +5,9 @@
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
-#include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_attr.h"
+#include "log_tc.h"
 
 #define MTR0_STEP_GPIO     GPIO_NUM_1
 #define MTR0_DIR_GPIO      GPIO_NUM_2
@@ -81,7 +81,7 @@ int motor_action(motor_action_params_t param)
         param.direction > 1 || param.speed > MAX_SPEED) return RET_ERR;
     const motor_hw_id_t* motor_id = &(g_motor_id[param.id]);
 
-    //ESP_LOGI(LOG_TAG, "id: %d", param.id);
+    //LOGI(LOG_TAG, "id: %d", param.id);
 
     if (stepper[param.id].is_stoping && !param.enable && is_next_motor_action[param.id])
     {
@@ -133,6 +133,7 @@ int motor_action(motor_action_params_t param)
 
     ledc_set_duty(LEDC_MODE, motor_id->ledc_chanel, g_motor_enable[param.enable]);
     ledc_update_duty(LEDC_MODE, motor_id->ledc_chanel);
+    stepper[param.id].is_moving = false;
 
     return RET_OK;
 }
@@ -168,7 +169,7 @@ static void ramp_timer_callback(void* arg)
         return;
     }
 
-    ESP_LOGI(LOG_TAG, "id: %d, cur. speed: %f, cur. step: %d, pos: %d", 
+    LOGI(LOG_TAG, "id: %d, cur. speed: %f, cur. step: %d, pos: %d", 
         stepper->id, stepper->current_speed, stepper->current_steps, stepper->position);
 
     float v_curr = stepper->current_speed;
