@@ -4,6 +4,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "esp_timer.h"
+#include "log_tc.h"
 
 #define TIMER_TICK_MS        10
 #define TIMER_TICK_US        (TIMER_TICK_MS * 1000)
@@ -27,10 +28,12 @@ static volatile uint32_t id_index = 0;
 
 static volatile uint32_t ids_buff[COUNTDOWN_BUFF_SIZE];
 static volatile int32_t countdown_buff[COUNTDOWN_BUFF_SIZE];
-static volatile uint32_t countdown_buff_count;
+static volatile uint32_t countdown_buff_count = 0;
 
 static volatile ex_main_timer_param_t timers_buff[COUNTDOWN_BUFF_SIZE];
 static volatile uint32_t timers_buff_count = 0;
+
+static const char* LOG_TAG = "TMR";
 
 int add_timer(const main_timer_param_t* param, uint32_t* out_id)
 {
@@ -47,11 +50,12 @@ int add_timer(const main_timer_param_t* param, uint32_t* out_id)
     timers_buff[timers_buff_count].param = *param;
     timers_buff_count++;
 
-    portEXIT_CRITICAL(main_timer_spinlock);
+    portEXIT_CRITICAL(&main_timer_spinlock);
 
     if (countdown_buff_count == 1)
     {
-        esp_timer_start_periodic(main_timer, TIMER_TICK_US);
+        ESP_ERROR_CHECK(esp_timer_start_periodic(main_timer, TIMER_TICK_US));
+        LOGI(LOG_TAG, "timer started");
     }
     
 
@@ -94,7 +98,7 @@ int remove_timer(uint32_t id)
         }
     }
 
-    portEXIT_CRITICAL(main_timer_spinlock);
+    portEXIT_CRITICAL(&main_timer_spinlock);
 
     if (countdown_buff_count == 0)
     {
@@ -107,6 +111,7 @@ int remove_timer(uint32_t id)
 static void main_timer_callback(void* arg)
 {
     portENTER_CRITICAL_ISR(&main_timer_spinlock);
+    LOGD_ISR(LOG_TAG, "timer tick");
 
     for (uint32_t i = 0; i < countdown_buff_count; i++)
     {
@@ -115,6 +120,7 @@ static void main_timer_callback(void* arg)
         {
             BaseType_t high_task_wakeup = pdFALSE;
             uint32_t id = ids_buff[i];
+            LOGI_ISR(LOG_TAG, "snd id: %d", id);
             xQueueSendFromISR(timer_queue, &id, &high_task_wakeup);
 
             for (uint32_t j = i + 1; j < countdown_buff_count; j++)
@@ -126,7 +132,7 @@ static void main_timer_callback(void* arg)
         }
     }
 
-    portEXIT_CRITICAL_ISR(main_timer_spinlock);
+    portEXIT_CRITICAL_ISR(&main_timer_spinlock);
 }
 
 static void timer_task(void* arg)
@@ -142,7 +148,7 @@ static void timer_task(void* arg)
                 {
                     on_main_timer_t* event = timers_buff[i].param.event;
                     void* arg = timers_buff[i].param.arg;
-
+                    LOGI(LOG_TAG, "rcvd id: %d", id);
                     portENTER_CRITICAL(&main_timer_spinlock);
 
                     if (timers_buff[i].param.periodic)
@@ -160,7 +166,12 @@ static void timer_task(void* arg)
                         timers_buff_count--;
                     }
 
-                    portEXIT_CRITICAL(main_timer_spinlock);
+                    portEXIT_CRITICAL(&main_timer_spinlock);
+
+                    if (countdown_buff_count == 0)
+                    {
+                        esp_timer_stop(main_timer);
+                    }
 
                     if (event) event(arg);
                     break;
@@ -181,6 +192,8 @@ int main_timer_config()
         .name = "main_timer"
     };
     ESP_ERROR_CHECK(esp_timer_create(&timer_args, &main_timer));
+
+    tc_log_level_set(LOG_TAG, LOG_LVL_WARN);
 
     return RET_OK;
 }
