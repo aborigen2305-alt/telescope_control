@@ -38,7 +38,7 @@ int device_config(on_ir_remote_data_t* ir_remote_data_callback)
 
     motor_config();
 
-    rtc_config(get_bus_handle());
+    rtc_config();
 
     clean_display(0);
     command_param_t command;
