@@ -6,6 +6,9 @@
 #include "cmd_mngr_tc.h"
 #include "main_timer_tc.h"
 #include "log_tc.h"
+#include "i2c_bus_tc.h"
+#include "displays_tc.h"
+#include "rtc_tc.h"
 
 /* BLE
 #include "nvs_flash.h"
@@ -20,12 +23,29 @@
 int device_config(on_ir_remote_data_t* ir_remote_data_callback)
 {
     tc_log_level_set("", LOG_LVL_INFO); // global log level
+    i2c_bus_config();
+    displays_config();
+
+    draw_hello();
+
+    cmd_mngr_config();
+
     set_on_ir_remote_data(ir_remote_data_callback);
     gpio_install_isr_service(0);
-    cmd_mngr_config();
     ir_config();
-    motor_config();
+
     main_timer_config();
+
+    motor_config();
+
+    rtc_config(get_bus_handle());
+
+    clean_display(0);
+    command_param_t command;
+    command.command = CMD_MODE_CHANGE;
+    command.telescope_mode_params.mode = MODE_FAST_SPEED;
+    send_command(&command);
+
     return RET_OK;
 }
 

@@ -22,13 +22,13 @@ void tc_log_base(tc_log_level_t log_lvl, int isr, const char* tag, const char* f
 #define __FILE_NAME__ __FILE__
 #endif
 
-// WARNING: don't use in ISR context (app will crashed)
+/// WARNING: don't use in ISR context (app will crashed)
 #define LOGE(tag, fmt, ...) tc_log_base(LOG_LVL_ERROR, 0, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)
 #define LOGW(tag, fmt, ...) tc_log_base(LOG_LVL_WARN, 0, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)
 #define LOGI(tag, fmt, ...) tc_log_base(LOG_LVL_INFO, 0, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)
 #define LOGD(tag, fmt, ...) tc_log_base(LOG_LVL_DEBUG, 0, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)
 
-// LOG for ISR context
+/// LOG for ISR context
 #define LOGE_ISR(tag, fmt, ...) tc_log_base(LOG_LVL_ERROR, 1, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)
 #define LOGW_ISR(tag, fmt, ...) tc_log_base(LOG_LVL_WARN, 1, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)
 #define LOGI_ISR(tag, fmt, ...) tc_log_base(LOG_LVL_INFO, 1, tag, __FILE_NAME__, __LINE__, fmt, ##__VA_ARGS__)

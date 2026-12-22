@@ -1,42 +1,56 @@
 dependencies:
-  espressif/cmake_utilities:
-    component_hash: 351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f
+  espressif/esp_lvgl_port:
+    component_hash: d16fdafdd68b6bd55f824fe8b63ccfad459c67edb00442c495666afaf462951b
     dependencies:
     - name: idf
       require: private
-      version: '>=4.1'
-    source:
+      version: '>=5.2'
+    - name: lvgl/lvgl
       registry_url: https://components.espressif.com
-      type: service
-    version: 0.5.3
-  espressif/ir_learn:
-    component_hash: 6dcad1d71217fb03b99dfab7e67410b12ef374405674dfa032ecba2b931f8f9e
-    dependencies:
-    - name: espressif/cmake_utilities
-      registry_url: https://components.espressif.com
-      require: private
-      version: 0.*
-    - name: idf
-      require: private
-      version: '>=5.0'
+      require: public
+      version: '>=8,<10'
     source:
       registry_url: https://components.espressif.com/
       type: service
-    targets:
-    - esp32c3
-    - esp32c6
-    - esp32
-    - esp32h2
-    - esp32s2
-    - esp32s3
-    - esp32s31
-    version: 1.0.2
+    version: 2.9.3
   idf:
     source:
       type: idf
     version: 6.0.1
+  lvgl/lvgl:
+    component_hash: 86513f796e0ea4ffdff9f59463996e174aa76ffcd45ff2456f425db0ef6c722b
+    dependencies:
+    - name: espressif/freetype
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_FREETYPE} == True
+      version: ^2.14.3
+    - name: espressif/libjpeg-turbo
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LIBJPEG_TURBO} == True
+      version: ^3.1.1
+    - name: espressif/libpng
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LIBPNG} == True
+      version: ^1.6.58
+    - name: espressif/lz4
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LZ4} == True && $CONFIG{LV_USE_LZ4_INTERNAL} == False
+      version: ^1.10.0
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 9.6.1
 direct_dependencies:
-- espressif/ir_learn
-manifest_hash: b7ca5bdef4da85436158f73f5d203b80d6c5164bbabbc4e24f2d23e50139c17a
+- espressif/esp_lvgl_port
+- lvgl/lvgl
+manifest_hash: 0d81fb46a92ad0f4237d1c47bf6764ec8b13b0a233f4a4a338467a3f9125e591
 target: esp32c3
 version: 2.0.0

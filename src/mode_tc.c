@@ -13,6 +13,17 @@ static interpret_input_t* modes_cb[MODE_ENUM_COUNT] = {
     0                   // MODE_ENTER_VALUE
 };
 
+static char* mode_labels[] = {
+    "ЗРАДА",
+    "Вільний",
+    "Сталий",
+    "Вибір сталого",
+    "Калібрування",
+    "Спостереження",
+    "Налаштування",
+    "Введення"
+};
+
 static telescope_mode_t telescope_mode = MODE_FAST_SPEED;
 
 void interpret_input(const remote_event_t *rmt_event, command_param_t* out_cmd)
@@ -26,4 +37,9 @@ int set_mode(telescope_mode_t mode)
     telescope_mode = mode;
 
     return RET_OK;
+}
+
+const char* get_mode_label()
+{
+    return mode_labels[telescope_mode];
 }
