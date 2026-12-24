@@ -9,6 +9,7 @@
 #include "i2c_bus_tc.h"
 #include "displays_tc.h"
 #include "rtc_tc.h"
+#include "gps_tc.h"
 
 /* BLE
 #include "nvs_flash.h"
@@ -39,6 +40,7 @@ int device_config(on_ir_remote_data_t* ir_remote_data_callback)
     motor_config();
 
     rtc_config();
+    gps_config();
 
     clean_display(0);
     command_param_t command;

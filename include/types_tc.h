@@ -1,6 +1,8 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdbool.h>
+#include <time.h>
 
 #define RET_OK 0
 #define RET_ERR 1
@@ -117,13 +119,28 @@ typedef struct
 }
 telescope_mode_params_t;
 
+// GPS
+
+typedef struct
+{
+    bool valid;
+    uint8_t satellites; // Кількість супутників, що використовуються у фіксації
+    double lat;         // Десяткові градуси (північ +, південь -)
+    double lon;         // Десяткові градуси (схід +, захід -)
+    struct tm local_tm;
+} 
+gps_fix_t;
+
 // COMMAND
 
 typedef enum: uint16_t
 {
     CMD_NONE = 0,
     CMD_MOTOR_ACTION,
-    CMD_MODE_CHANGE
+    CMD_MODE_CHANGE,
+    CMD_GPS_READY,
+    CMD_GPS_PAUSE,
+    CMD_GPS_RESUME
 }
 commands_t;
 
@@ -134,6 +151,7 @@ typedef struct
     {
         motor_action_params_t motor_action_params;
         telescope_mode_params_t telescope_mode_params;
+        gps_fix_t gps_fix;
     };
     
 }

@@ -41,6 +41,10 @@ static void cmd_task(void *arg)
                 draw_mode_label(get_mode_label());
                 draw_gps_icon();
                 break;
+
+            case CMD_GPS_READY:
+                on_gps_ready(&command.gps_fix);
+                break;
             
             default:
                 break;
