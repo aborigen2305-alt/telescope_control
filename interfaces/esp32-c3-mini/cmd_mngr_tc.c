@@ -3,11 +3,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
-#include "esp_log.h"
 #include "ir_remote_tc.h"
 #include "config_tc.h"
 #include "motor.h"
 #include "mode_tc.h"
+#include "log_tc.h"
+#include "displays_tc.h"
+#include "screen_tc.h"
 
 //#define CMD_MNGR_LOG_ENABLE
 #ifdef CMD_MNGR_LOG_ENABLE
@@ -36,6 +38,12 @@ static void cmd_task(void *arg)
 
             case CMD_MODE_CHANGE:
                 set_mode(command.telescope_mode_params.mode);
+                draw_mode_label(get_mode_label());
+                draw_gps_icon();
+                break;
+
+            case CMD_GPS_READY:
+                on_gps_ready(&command.gps_fix);
                 break;
             
             default:
