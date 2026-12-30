@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "rtc_tc.h"
+#include "gps_tc.h"
 #include "cmd_mngr_tc.h"
 #include "log_tc.h"
 #include "host/ble_hs.h"
@@ -14,9 +15,15 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
+#define BLE_PREFERRED_ATT_MTU 48
+#define BLE_DEFAULT_ATT_MTU 23
+#define BLE_ATT_NOTIFY_HDR  3
+
 static const char *TAG = "ble_cfg";
 static uint8_t s_own_addr_type;
-static char s_last_status[64] = "OK";
+static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static uint16_t s_chr_val_handle = 0;
+static char s_last_status[160] = "OK";
 
 // Власні 128-бітні UUID (little-endian порядок байтів у NimBLE)
 static const ble_uuid128_t CFG_SVC_UUID = BLE_UUID128_INIT(
@@ -29,6 +36,142 @@ static const ble_uuid128_t CFG_CHR_UUID = BLE_UUID128_INIT(
     0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef
 );
 
+static size_t get_notify_chunk_limit(void)
+{
+    if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE)
+    {
+        return BLE_DEFAULT_ATT_MTU - BLE_ATT_NOTIFY_HDR;
+    }
+
+    uint16_t mtu = ble_att_mtu(s_conn_handle);
+    if (mtu <= BLE_ATT_NOTIFY_HDR) {
+        return BLE_DEFAULT_ATT_MTU - BLE_ATT_NOTIFY_HDR;
+    }
+    return (size_t)(mtu - BLE_ATT_NOTIFY_HDR);
+}
+
+static void notify_text(const char *text)
+{
+    if (!text || s_conn_handle == BLE_HS_CONN_HANDLE_NONE || s_chr_val_handle == 0) {
+        return;
+    }
+
+    size_t total_len = strlen(text);
+    if (total_len == 0) {
+        return;
+    }
+
+    size_t max_chunk = get_notify_chunk_limit();
+    size_t offset = 0;
+
+    while (offset < total_len) {
+        size_t chunk_len = total_len - offset;
+        if (chunk_len > max_chunk) {
+            chunk_len = max_chunk;
+        }
+
+        struct os_mbuf *om = ble_hs_mbuf_from_flat(text + offset, chunk_len);
+        if (!om) {
+            ESP_LOGW(TAG, "Error allocate mbuf for notify");
+            return;
+        }
+
+        int rc = ble_gatts_notify_custom(s_conn_handle, s_chr_val_handle, om);
+        if (rc != 0) {
+            ESP_LOGW(TAG, "ble_gatts_notify_custom rc=%d", rc);
+            return;
+        }
+
+        offset += chunk_len;
+    }
+}
+
+static void notify_status(void)
+{
+    notify_text(s_last_status);
+}
+
+static size_t format_time_kv(char *dst, size_t dst_len)
+{
+    struct tm utc = {0};
+    if (rtc_get_utc_time(&utc) != RET_OK)
+    {
+        return (size_t)snprintf(dst, dst_len, "TIME=NA\n");
+    }
+    return (size_t)snprintf(dst, dst_len, "TIME=%04d-%02d-%02d %02d:%02d:%02dZ\n",
+                            utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
+                            utc.tm_hour, utc.tm_min, utc.tm_sec);
+}
+
+static size_t format_pos_kv(char *dst, size_t dst_len)
+{
+    gps_fix_t fix = {0};
+    if (gps_get_last_fix(&fix) != RET_OK || !fix.valid)
+    {
+        return (size_t)snprintf(dst, dst_len, "POS=NA\n");
+    }
+    return (size_t)snprintf(dst, dst_len, "POS=%.6f,%.6f\n", fix.lat, fix.lon);
+}
+
+static size_t format_gps_kv(char *dst, size_t dst_len)
+{
+    gps_fix_t fix = {0};
+    bool paused = gps_is_paused();
+    if (gps_get_last_fix(&fix) != RET_OK)
+    {
+        return (size_t)snprintf(dst, dst_len, "GPS=NA\n");
+    }
+    return (size_t)snprintf(dst, dst_len, "GPS=%d,SAT=%u,FIX=%d\n",
+                            paused ? 0 : 1, (unsigned)fix.satellites, fix.valid ? 1 : 0);
+}
+
+static bool handle_get_command(const char *target)
+{
+    if (strcmp(target, "TIME") == 0) {
+        format_time_kv(s_last_status, sizeof(s_last_status));
+    } else if (strcmp(target, "POS") == 0) {
+        format_pos_kv(s_last_status, sizeof(s_last_status));
+    } else if (strcmp(target, "GPS") == 0) {
+        format_gps_kv(s_last_status, sizeof(s_last_status));
+    } else if (strcmp(target, "ALL") == 0) {
+        char line[64];
+
+        format_time_kv(line, sizeof(line));
+        notify_text(line);
+
+        format_pos_kv(line, sizeof(line));
+        notify_text(line);
+
+        format_gps_kv(line, sizeof(line));
+        notify_text(line);
+
+        /*char tz_val[48] = "NA";
+        if (s_cbs.on_get_option)
+        {
+            s_cbs.on_get_option("TZ", tz_val, sizeof(tz_val));
+        }
+        snprintf(line, sizeof(line), "TZ=%s", tz_val);
+        notify_text(line);*/
+
+        snprintf(s_last_status, sizeof(s_last_status), "OK:ALL\n");
+        notify_text(s_last_status);
+        return true;
+    }
+    else
+    {
+        /*char opt_val[96] = {0};
+        if (s_cbs.on_get_option && s_cbs.on_get_option(target, opt_val, sizeof(opt_val)))
+        {
+            snprintf(s_last_status, sizeof(s_last_status), "%s=%s\n", target, opt_val);
+        }
+        else
+        {
+            snprintf(s_last_status, sizeof(s_last_status), "ERR:UNKNOWN_%s\n", target);
+        }*/
+    }
+    return false;
+}
+
 static void handle_command(char *cmd)
 {
     // Прибираємо \r і \n наприкінці рядка (часто додає телефонний термінал)
@@ -36,14 +179,22 @@ static void handle_command(char *cmd)
 
     char *eq = strchr(cmd, '=');
     if (!eq) {
-        snprintf(s_last_status, sizeof(s_last_status), "ERR:NO_EQ");
+        snprintf(s_last_status, sizeof(s_last_status), "ERR:NO_EQ\n");
         return;
     }
     *eq = '\0';
     const char *key = cmd;
     const char *val = eq + 1;
 
-    if (strcmp(key, "TIME") == 0) {
+    if (strcmp(key, "GET") == 0)
+    {
+        if (!handle_get_command(val))
+        {
+            notify_status();
+        }
+    }
+    else if (strcmp(key, "TIME") == 0)
+    {
         int y, mon, d, h, m, s;
         if (sscanf(val, "%d-%d-%d %d:%d:%d", &y, &mon, &d, &h, &m, &s) == 6 &&
             mon >= 1 && mon <= 12 && d >= 1 && d <= 31 &&
@@ -64,11 +215,11 @@ static void handle_command(char *cmd)
             command.gps_fix.utc_tm = t;
             send_command(&command);
 
-            snprintf(s_last_status, sizeof(s_last_status), "OK:TIME");
+            snprintf(s_last_status, sizeof(s_last_status), "OK:TIME\n");
         }
         else
         {
-            snprintf(s_last_status, sizeof(s_last_status), "ERR:TIME");
+            snprintf(s_last_status, sizeof(s_last_status), "ERR:TIME\n");
         }
     } 
     else if (strcmp(key, "POS") == 0)
@@ -90,16 +241,16 @@ static void handle_command(char *cmd)
                 command.gps_fix.valid = true;
                 send_command(&command);
 
-                snprintf(s_last_status, sizeof(s_last_status), "OK:POS");
+                snprintf(s_last_status, sizeof(s_last_status), "OK:POS\n");
             }
             else
             {
-                snprintf(s_last_status, sizeof(s_last_status), "ERR:POS_RANGE");
+                snprintf(s_last_status, sizeof(s_last_status), "ERR:POS_RANGE\n");
             }
         } 
         else
         {
-            snprintf(s_last_status, sizeof(s_last_status), "ERR:POS_FMT");
+            snprintf(s_last_status, sizeof(s_last_status), "ERR:POS_FMT\n");
         }
     }
     else if (strcmp(key, "GPS") == 0)
@@ -110,7 +261,7 @@ static void handle_command(char *cmd)
         command.paused = paused;
         send_command(&command);
 
-        snprintf(s_last_status, sizeof(s_last_status), paused ? "OK:GPS_OFF" : "OK:GPS_ON");
+        snprintf(s_last_status, sizeof(s_last_status), paused ? "OK:GPS_OFF\n" : "OK:GPS_ON\n");
     }
     else 
     {
@@ -120,19 +271,21 @@ static void handle_command(char *cmd)
         strncpy(command.raw_option.val, val, 40);
         send_command(&command);
 
-        snprintf(s_last_status, sizeof(s_last_status), "OK:%s", key);
+        snprintf(s_last_status, sizeof(s_last_status), "OK:%s\n", key);
     }
 }
 
 static int cfg_chr_access(uint16_t conn_handle, uint16_t attr_handle,
                           struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
-    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR)
+    {
         int rc = os_mbuf_append(ctxt->om, s_last_status, strlen(s_last_status));
         return rc == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
 
-    if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+    if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR)
+    {
         char buf[96] = {0};
         uint16_t out_len = 0;
         int rc = ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf) - 1, &out_len);
@@ -156,7 +309,8 @@ static const struct ble_gatt_svc_def s_gatt_svcs[] = {
             {
                 .uuid = &CFG_CHR_UUID.u,
                 .access_cb = cfg_chr_access,
-                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE,
+                .val_handle = &s_chr_val_handle,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_NOTIFY,
             },
             { 0 }
         },
@@ -166,14 +320,57 @@ static const struct ble_gatt_svc_def s_gatt_svcs[] = {
 
 static void start_advertising(void);
 
-static int gap_event_cb(struct ble_gap_event *event, void *arg)
+static int on_mtu_exchange(uint16_t conn_handle,
+                           const struct ble_gatt_error *error,
+                           uint16_t mtu,
+                           void *arg)
 {
-    if (event->type == BLE_GAP_EVENT_DISCONNECT ||
-        event->type == BLE_GAP_EVENT_ADV_COMPLETE) {
-        start_advertising();
+    if (error->status == 0)
+    {
+        LOGI(TAG, "MTU set (conn=%u): %u bytes", conn_handle, mtu);
+    }
+    else
+    {
+        LOGW(TAG, "Error MTU set: status=%d", error->status);
     }
     return 0;
 }
+
+static int gap_event_cb(struct ble_gap_event *event, void *arg)
+{
+    if (event->type == BLE_GAP_EVENT_CONNECT)
+    {
+        if (event->connect.status == 0)
+        {
+            s_conn_handle = event->connect.conn_handle;
+            int rc = ble_gattc_exchange_mtu(s_conn_handle, on_mtu_exchange, NULL);
+            if (rc != 0)
+            {
+                LOGW(TAG, "ble_gattc_exchange_mtu rc=%d", rc);
+            }
+        }
+        else
+        {
+            start_advertising();
+        }
+    }
+    else if (event->type == BLE_GAP_EVENT_DISCONNECT)
+    {
+        s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+        start_advertising();
+    }
+    else if (event->type == BLE_GAP_EVENT_ADV_COMPLETE)
+    {
+        start_advertising();
+    }
+    else if (event->type == BLE_GAP_EVENT_MTU)
+    {
+        LOGI(TAG, "BLE_GAP_EVENT_MTU: conn=%u, mtu=%u",
+                 event->mtu.conn_handle, event->mtu.value);
+    }
+    return 0;
+}
+
 
 static void start_advertising(void)
 {
