@@ -116,19 +116,6 @@ static double nmea_coord_to_double(const char* val, char hemi)
     return dec;
 }
 
-static void utc_to_local_tm(int year, int mon, int day, int hour, int min, int sec, struct tm* out_local)
-{
-    int y = year - (mon <= 2);
-    int era = (y >= 0 ? y : y - 399) / 400;
-    unsigned yoe = (unsigned)(y - era * 400);
-    unsigned doy = (153 * (mon + (mon > 2 ? -3 : 9)) + 2) / 5 + (unsigned)day - 1;
-    unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    int64_t days = (int64_t)era * 146097 + (int64_t)doe - 719468;
-
-    time_t utc_epoch = (time_t)(days * 86400LL + hour * 3600LL + min * 60LL + sec);
-    localtime_r(&utc_epoch, out_local);
-}
-
 static void parse_rmc_line(char* line)
 {
     if (!nmea_verify_checksum(line))
@@ -136,13 +123,13 @@ static void parse_rmc_line(char* line)
         return;
     }
 
-    char *star = strchr(line, '*');
+    char* star = strchr(line, '*');
     if (star) *star = '\0';
 
     // split by coma
-    char *fields[12] = {0};
+    char* fields[12] = {0};
     int count = 0;
-    char *p = line;
+    char* p = line;
     while (count < 12)
     {
         fields[count++] = p;
@@ -152,7 +139,7 @@ static void parse_rmc_line(char* line)
         p = comma + 1;
     }
 
-    // Поля RMC: [1]=hhmmss.ss, [2]=A/V, [3]=lat, [4]=N/S, [5]=lon, [6]=E/W, [9]=ddmmyy
+    // RMC fields: [1]=hhmmss.ss, [2]=A/V, [3]=lat, [4]=N/S, [5]=lon, [6]=E/W, [9]=ddmmyy
     if (count < 10 || fields[2][0] != 'A')
     {
         return;
@@ -173,35 +160,35 @@ static void parse_rmc_line(char* line)
     double lat = nmea_coord_to_double(fields[3], fields[4][0]);
     double lon = nmea_coord_to_double(fields[5], fields[6][0]);
 
-    struct tm local_tm = {0};
-    utc_to_local_tm(year, mon, day, hour, min, sec, &local_tm);
+    struct tm utc_tm = {
+        .tm_year = year - 1900,
+        .tm_mon = mon - 1,
+        .tm_mday = day,
+        .tm_hour = hour,
+        .tm_min = min,
+        .tm_sec = sec
+    };
+    utc_tm.tm_wday = calc_tm_wday(year, mon, day);
 
     portENTER_CRITICAL(&s_fix_mux);
     s_last_fix.valid = true;
     s_last_fix.lat = lat;
     s_last_fix.lon = lon;
-    s_last_fix.local_tm = local_tm;
+    s_last_fix.utc_tm = utc_tm;
     portEXIT_CRITICAL(&s_fix_mux);
 
     if (!s_rtc_synced)
     {
-        s_rtc_synced = true;
-        LOGI(TAG, "GPS ready: %02d.%02d.%04d %02d:%02d:%02d (lat=%.6f, lon=%.6f)",
-            local_tm.tm_mday, local_tm.tm_mon + 1, local_tm.tm_year + 1900,
-            local_tm.tm_hour, local_tm.tm_min, local_tm.tm_sec,
-            lat, lon);
-        /*if (rtc_set_time(&local_tm) == RET_OK)
-        {
-            s_rtc_synced = true;
-            LOGI(TAG, "RTC updated: %02d.%02d.%04d %02d:%02d:%02d (lat=%.6f, lon=%.6f)",
-                     local_tm.tm_mday, local_tm.tm_mon + 1, local_tm.tm_year + 1900,
-                     local_tm.tm_hour, local_tm.tm_min, local_tm.tm_sec,
-                     lat, lon);
-        }
-        else
-        {
-            LOGW(TAG, "Error set time to RTC");
-        }*/
+        command_param_t command = {0};
+        command.command = CMD_SET_DATE_TIME;
+        command.gps_fix.utc_tm = utc_tm;
+        command.gps_fix.lat = lat;
+        command.gps_fix.lon = lon;
+        command.gps_fix.valid = true;
+        send_command(&command);
+
+        command.command = CMD_SET_COORD;
+        send_command(&command);
     }
 }
 
@@ -330,10 +317,6 @@ static void gps_uart_task(void* arg)
 int gps_config()
 {
     s_rtc_synced = false;
-
-    // Local time for Ukraine
-    setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
-    tzset();
 
     uart_config_t uart_cfg = {
         .baud_rate = GPS_UART_SPEED,

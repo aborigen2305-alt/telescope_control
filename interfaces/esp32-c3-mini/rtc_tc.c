@@ -41,7 +41,7 @@ int rtc_config()
     return RET_OK;
 }
 
-int rtc_set_time(const struct tm *tm_in)
+int rtc_set_utc_time(const struct tm *tm_in)
 {
     if (!rtc_dev || !tm_in)
     {
@@ -64,7 +64,7 @@ int rtc_set_time(const struct tm *tm_in)
     return RET_OK;
 }
 
-int rtc_get_time(struct tm *tm_out)
+int rtc_get_utc_time(struct tm *tm_out)
 {
     if (!rtc_dev || !tm_out)
     {
@@ -91,6 +91,39 @@ int rtc_get_time(struct tm *tm_out)
     tm_out->tm_year = bcd_to_dec(raw[6]) + 100;
 
     return RET_OK;
+}
+
+static void utc_to_local_tm(int year, int mon, int day, int hour, int min, int sec, struct tm* out_local)
+{
+    int y = year - (mon <= 2);
+    int era = (y >= 0 ? y : y - 399) / 400;
+    unsigned yoe = (unsigned)(y - era * 400);
+    unsigned doy = (153 * (mon + (mon > 2 ? -3 : 9)) + 2) / 5 + (unsigned)day - 1;
+    unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    int64_t days = (int64_t)era * 146097 + (int64_t)doe - 719468;
+
+    time_t utc_epoch = (time_t)(days * 86400LL + hour * 3600LL + min * 60LL + sec);
+    localtime_r(&utc_epoch, out_local);
+}
+
+int rtc_get_local_time(struct tm *tm_out)
+{
+    int ret = rtc_get_utc_time(tm_out);
+    if (ret != RET_OK) return ret;
+
+    utc_to_local_tm(tm_out->tm_year + 1900, tm_out->tm_mon + 1,
+        tm_out->tm_mday, tm_out->tm_hour, tm_out->tm_min, tm_out->tm_sec, tm_out);
+
+    return RET_OK;
+}
+
+int calc_tm_wday(int year, int month, int day)
+{
+    static const int offset[12] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    if (month < 3) {
+        year -= 1;
+    }
+    return (year + year / 4 - year / 100 + year / 400 + offset[month - 1] + day) % 7;
 }
 
 int rtc_flash_read(uint16_t mem_addr, uint8_t *buf, uint16_t len)

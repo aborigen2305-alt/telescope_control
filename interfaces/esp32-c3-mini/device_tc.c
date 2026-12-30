@@ -24,6 +24,11 @@
 int device_config(on_ir_remote_data_t* ir_remote_data_callback)
 {
     tc_log_level_set("", LOG_LVL_INFO); // global log level
+    
+    // Local time for Ukraine
+    setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
+    tzset();
+
     i2c_bus_config();
     displays_config();
 

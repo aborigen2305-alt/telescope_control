@@ -127,9 +127,19 @@ typedef struct
     uint8_t satellites; // Кількість супутників, що використовуються у фіксації
     double lat;         // Десяткові градуси (північ +, південь -)
     double lon;         // Десяткові градуси (схід +, захід -)
-    struct tm local_tm;
+    struct tm utc_tm;
 } 
 gps_fix_t;
+
+// OPTIONS
+
+typedef struct
+{
+    char key[24];
+    char val[40];
+}
+raw_option_t;
+
 
 // COMMAND
 
@@ -140,7 +150,9 @@ typedef enum: uint16_t
     CMD_MODE_CHANGE,
     CMD_GPS_READY,
     CMD_GPS_PAUSE,
-    CMD_GPS_RESUME
+    CMD_SET_DATE_TIME,
+    CMD_SET_COORD,
+    CMD_SET_OPTION
 }
 commands_t;
 
@@ -152,6 +164,8 @@ typedef struct
         motor_action_params_t motor_action_params;
         telescope_mode_params_t telescope_mode_params;
         gps_fix_t gps_fix;
+        raw_option_t raw_option;
+        bool paused;
     };
     
 }

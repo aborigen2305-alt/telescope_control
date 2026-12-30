@@ -124,10 +124,10 @@ static void on_gps_show_timer_cb(lv_timer_t *timer)
     if (!show_gps)
     {
         struct tm tm;
-        rtc_get_time(&tm);
+        rtc_get_local_time(&tm);
         int year = tm.tm_year - 100; // 2000+
         snprintf(str, str_sz,  ICON_1F553 "%02d.%02d.%02d %02d:%02d:%02d", 
-                 tm.tm_mday, tm.tm_mon, year, tm.tm_hour, tm.tm_min, tm.tm_sec);
+                 tm.tm_mday, tm.tm_mon + 1, year, tm.tm_hour, tm.tm_min, tm.tm_sec);
     }
     else
     {

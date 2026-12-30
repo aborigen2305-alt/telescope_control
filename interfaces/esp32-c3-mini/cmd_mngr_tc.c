@@ -10,6 +10,8 @@
 #include "log_tc.h"
 #include "displays_tc.h"
 #include "screen_tc.h"
+#include "rtc_tc.h"
+#include "gps_tc.h"
 
 //#define CMD_MNGR_LOG_ENABLE
 #ifdef CMD_MNGR_LOG_ENABLE
@@ -43,7 +45,28 @@ static void cmd_task(void *arg)
                 break;
 
             case CMD_GPS_READY:
-                on_gps_ready(&command.gps_fix);
+                on_gps_ready(&command.gps_fix); // to display
+                break;
+
+            case CMD_GPS_PAUSE:
+                if (command.paused)
+                {
+                    gps_pause();
+                }
+                else
+                {
+                    gps_resume();
+                }
+                break;
+
+            case CMD_SET_DATE_TIME:
+                rtc_set_utc_time(&command.gps_fix.utc_tm);
+                break;
+
+            case CMD_SET_COORD:
+                break;
+
+            case CMD_SET_OPTION:
                 break;
             
             default:
